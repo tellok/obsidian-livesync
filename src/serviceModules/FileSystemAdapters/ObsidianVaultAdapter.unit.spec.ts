@@ -35,6 +35,29 @@ describe("ObsidianVaultAdapter", () => {
         expect(read).not.toHaveBeenCalled();
     });
 
+    it.each(["\ufeffa,b\r\n日本語,2\r\n", "a,b\n", "", "\ufeff"])(
+        "round-trips UTF-8 CSV bytes even when the text adapter removes the BOM (%#)",
+        async (content) => {
+            const bytes = new TextEncoder().encode(content);
+            const read = vi.fn().mockResolvedValue(content.replace(/^\ufeff/, ""));
+            const readBinary = vi.fn().mockResolvedValue(bytes.buffer);
+            const app = { vault: { adapter: { read }, readBinary } } as unknown as App;
+            const file = { path: "data/table.csv" } as TFile;
+
+            const result = await new ObsidianVaultAdapter(app).read(file);
+
+            expect(new TextEncoder().encode(result)).toEqual(bytes);
+            expect(readBinary).toHaveBeenCalledWith(file);
+            expect(read).not.toHaveBeenCalled();
+        }
+    );
+
+    it("rejects malformed UTF-8 CSV instead of introducing replacement characters", async () => {
+        const readBinary = vi.fn().mockResolvedValue(new Uint8Array([0xff]).buffer);
+        const app = { vault: { readBinary } } as unknown as App;
+        await expect(new ObsidianVaultAdapter(app).read({ path: "broken.csv" } as TFile)).rejects.toThrow();
+    });
+
     it("floors write-option timestamps before calling Obsidian vault methods", async () => {
         const modify = vi.fn().mockResolvedValue(undefined);
         const modifyBinary = vi.fn().mockResolvedValue(undefined);

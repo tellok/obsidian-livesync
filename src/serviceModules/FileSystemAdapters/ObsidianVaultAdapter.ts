@@ -15,6 +15,11 @@ export class ObsidianVaultAdapter implements IVaultAdapter<TFile, TFolder> {
     ) {}
 
     async read(file: TFile): Promise<string> {
+        // Some mobile adapters also strip the BOM in adapter.read. Preserve the original CSV bytes.
+        if (file.path.endsWith(".csv")) {
+            const bytes = await this.readBinary(file);
+            return new TextDecoder("utf-8", { ignoreBOM: true, fatal: true }).decode(bytes);
+        }
         // Vault.read strips a leading UTF-8 BOM, leaving the content size inconsistent with TFile.stat.
         return await this.app.vault.adapter.read(file.path);
     }
